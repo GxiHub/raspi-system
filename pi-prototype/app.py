@@ -1411,8 +1411,14 @@ def print_receipt():
         return out
 
     add('滷味', f_title, 'center', 16)
-    add('收銀收據', f_sub, 'center', 8)
+    # 作廢的單（客人在手機自己取消預約單時 GCP 會送來）印成「取消單」，讓店員一眼看出不用做
+    is_cancel = order_status == 'voided'
+    add('取消單' if is_cancel else '收銀收據', f_sub, 'center', 8)
     sep()
+    if is_cancel:
+        add('已取消', f_title, 'center', 8)
+        add('這張單不用做', f_queue, 'center', 8)
+        sep()
     if order_type == 'dine_in':
         add(f'內用｜桌號 {table_number}', f_queue, 'center', 8)
     add(f'訂單  {order_number}', f_normal, 'left', 8)
@@ -1507,7 +1513,9 @@ def print_receipt():
         add(f'原價  ${original_total:.0f}', f_normal, 'right', 6)
         add(f'點數折抵  -${redeem_amount:.0f}', f_normal, 'right', 4)
     add(f'合計  ${total:.0f}', f_large, 'right', 10)
-    if order_status in ('pending', 'confirmed'):
+    if is_cancel:
+        add('已取消，不用收款', f_normal, 'left', 8)
+    elif order_status in ('pending', 'confirmed'):
         add('未結帳', f_normal, 'left', 8)
     else:
         add(f'已結帳  {pay_str}', f_normal, 'left', 8)
@@ -1521,6 +1529,9 @@ def print_receipt():
             for part in wrap_to_fit(raw_line.strip(), f_small, PAPER_W - 40):
                 if part:
                     add(part, f_small, 'left', 4)
+    if is_cancel:
+        sep()
+        add('已取消', f_title, 'center', 8)
     add('', f_normal, 'left', 32)
 
     # ── 計算總高 ──
@@ -1666,7 +1677,7 @@ def print_receipt():
 
     try:
         _send_buf(buf)                          # 第一張：收銀收據
-        if queue_number:
+        if queue_number and not is_cancel:     # 取消單不印號碼牌
             import time as _time
             _time.sleep(0.8)                    # 等印表機處理完收據再送號碼牌
             _send_buf(_make_ticket_buf())        # 第二張：號碼牌
